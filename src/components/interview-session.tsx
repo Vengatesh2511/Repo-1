@@ -25,8 +25,7 @@ export function InterviewSession() {
   const { toast } = useToast();
 
   const [isRecording, setIsRecording] = useState(false);
-  const [transcript, setTranscript] = useState('');
-  const [finalTranscript, setFinalTranscript] = useState('');
+  const [currentAnswer, setCurrentAnswer] = useState('');
   const recognitionRef = useRef<CustomSpeechRecognition | null>(null);
 
   const [isFeedbackLoading, startFeedbackTransition] = useTransition();
@@ -84,8 +83,7 @@ export function InterviewSession() {
           interim_transcript += event.results[i][0].transcript;
         }
       }
-      setFinalTranscript(prev => prev + final_transcript_part);
-      setTranscript(final_transcript_part + interim_transcript);
+      setCurrentAnswer(prev => prev + final_transcript_part + interim_transcript);
     };
 
     recognitionRef.current = recognition;
@@ -94,30 +92,37 @@ export function InterviewSession() {
       recognition.stop();
     };
   }, [toast]);
+  
+  useEffect(() => {
+    if (isAnswered) {
+      setCurrentAnswer(currentQ.answer || '');
+    } else {
+      setCurrentAnswer('');
+    }
+  }, [currentQ, isAnswered]);
 
   const handleToggleRecording = () => {
     if (isRecording) {
       recognitionRef.current?.stop();
     } else {
       if (isAnswered) { // If retaking, clear previous answer
-        setFinalTranscript('');
-        setTranscript('');
+        setCurrentAnswer('');
       }
       recognitionRef.current?.start();
     }
   };
 
   const handleGetFeedback = () => {
-    if (!finalTranscript) {
+    if (!currentAnswer) {
       toast({ title: 'Please provide an answer first.', variant: 'destructive' });
       return;
     }
     startFeedbackTransition(async () => {
-      const result = await getFeedbackAction(currentQ.question, finalTranscript, state.role);
+      const result = await getFeedbackAction(currentQ.question, currentAnswer, state.role);
       if (result.error) {
         toast({ title: 'Error getting feedback', description: result.error, variant: 'destructive' });
       } else if (result.feedback && result.metrics) {
-        submitAnswer(finalTranscript, result.feedback, result.metrics);
+        submitAnswer(currentAnswer, result.feedback, result.metrics);
         toast({ title: 'Feedback Generated!', description: 'Check out your performance below.' });
       }
     });
@@ -146,7 +151,7 @@ export function InterviewSession() {
       <Card className="shadow-lg">
         <CardHeader>
           <CardTitle className="font-headline text-2xl">{currentQ.question}</CardTitle>
-          <CardDescription>Record your answer using your microphone.</CardDescription>
+          <CardDescription>Record your answer using your microphone or type it below.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
           <div className="space-y-4">
@@ -156,15 +161,16 @@ export function InterviewSession() {
             </Button>
             {isRecording && <p className="text-center text-primary animate-pulse">Listening...</p>}
             <Textarea
-              placeholder="Your transcribed answer will appear here..."
-              value={isAnswered ? currentQ.answer : transcript}
-              readOnly={!isAnswered}
+              placeholder="Your transcribed answer will appear here, or you can type directly..."
+              value={currentAnswer}
+              onChange={(e) => setCurrentAnswer(e.target.value)}
+              readOnly={isAnswered}
               rows={6}
             />
           </div>
 
           {!isAnswered && (
-            <Button onClick={handleGetFeedback} className="w-full" disabled={isFeedbackLoading || isRecording || !finalTranscript}>
+            <Button onClick={handleGetFeedback} className="w-full" disabled={isFeedbackLoading || isRecording || !currentAnswer}>
               {isFeedbackLoading ? <Loader2 className="mr-2 animate-spin" /> : <BrainCircuit className="mr-2" />}
               Get Feedback
             </Button>
