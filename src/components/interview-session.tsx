@@ -66,7 +66,6 @@ export function InterviewSession() {
     };
 
     recognition.onerror = (event) => {
-      console.error('Speech recognition error:', event.error);
       toast({
         variant: 'destructive',
         title: 'Recognition Error',
