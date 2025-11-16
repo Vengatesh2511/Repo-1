@@ -254,7 +254,7 @@ export function InterviewSession() {
               placeholder="Your transcribed answer will appear here, or you can type directly..."
               value={currentAnswer}
               onChange={(e) => setCurrentAnswer(e.target.value)}
-              readOnly={isRecording}
+              readOnly={isRecording && !isAnswered}
               rows={6}
             />
           </div>
