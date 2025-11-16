@@ -27,11 +27,41 @@ export function InterviewSession() {
   const [isRecording, setIsRecording] = useState(false);
   const [currentAnswer, setCurrentAnswer] = useState('');
   const recognitionRef = useRef<CustomSpeechRecognition | null>(null);
+  const [timeLeft, setTimeLeft] = useState(60);
+  const timerRef = useRef<NodeJS.Timeout | null>(null);
 
   const [isFeedbackLoading, startFeedbackTransition] = useTransition();
 
   const currentQ = state.questions[state.currentQuestionIndex];
   const isAnswered = !!currentQ?.answer;
+
+  const stopRecording = () => {
+    if (recognitionRef.current) {
+      recognitionRef.current.stop();
+    }
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    setIsRecording(false);
+  };
+  
+  const startTimer = () => {
+    setTimeLeft(60);
+    timerRef.current = setInterval(() => {
+      setTimeLeft(prevTime => {
+        if (prevTime <= 1) {
+          stopRecording();
+          toast({
+            title: "Time's Up!",
+            description: "The recording has been stopped.",
+          });
+          return 0;
+        }
+        return prevTime - 1;
+      });
+    }, 1000);
+  };
 
   useEffect(() => {
     if (state.status !== 'in_progress') {
@@ -58,10 +88,11 @@ export function InterviewSession() {
 
     recognition.onstart = () => {
       setIsRecording(true);
+      startTimer();
     };
 
     recognition.onend = () => {
-      setIsRecording(false);
+      stopRecording();
     };
 
     recognition.onerror = (event) => {
@@ -70,26 +101,29 @@ export function InterviewSession() {
         title: 'Recognition Error',
         description: `Error: ${event.error}. Please check microphone permissions.`,
       });
-      setIsRecording(false);
+      stopRecording();
     };
 
     recognition.onresult = (event) => {
       let interim_transcript = '';
-      let final_transcript_part = '';
+      let final_transcript = '';
       for (let i = event.resultIndex; i < event.results.length; ++i) {
         if (event.results[i].isFinal) {
-          final_transcript_part += event.results[i][0].transcript;
+          final_transcript += event.results[i][0].transcript;
         } else {
           interim_transcript += event.results[i][0].transcript;
         }
       }
-      setCurrentAnswer(prev => prev + final_transcript_part + interim_transcript);
+       setCurrentAnswer(prev => prev + final_transcript + interim_transcript);
     };
-
+    
     recognitionRef.current = recognition;
 
     return () => {
       recognition.stop();
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+      }
     };
   }, [toast]);
   
@@ -99,11 +133,12 @@ export function InterviewSession() {
     } else {
       setCurrentAnswer('');
     }
+    setTimeLeft(60);
   }, [currentQ, isAnswered]);
 
   const handleToggleRecording = () => {
     if (isRecording) {
-      recognitionRef.current?.stop();
+      stopRecording();
     } else {
       if (isAnswered) { // If retaking, clear previous answer
         setCurrentAnswer('');
@@ -139,11 +174,20 @@ export function InterviewSession() {
   const progressValue = ((state.currentQuestionIndex + 1) / state.questions.length) * 100;
   const isLastQuestion = state.currentQuestionIndex === state.questions.length - 1;
 
+  const minutes = Math.floor(timeLeft / 60);
+  const seconds = timeLeft % 60;
+
   return (
     <div className="max-w-3xl mx-auto space-y-8">
       <div>
         <div className="flex justify-between items-center mb-2">
           <p className="text-sm text-muted-foreground">Question {state.currentQuestionIndex + 1} of {state.questions.length}</p>
+          {isRecording && (
+            <div className="text-sm font-medium text-primary">
+              <Clock className="inline-block mr-1 h-4 w-4" />
+              {minutes}:{seconds < 10 ? `0${seconds}` : seconds}
+            </div>
+          )}
         </div>
         <Progress value={progressValue} className="w-full h-2" />
       </div>
@@ -151,7 +195,7 @@ export function InterviewSession() {
       <Card className="shadow-lg">
         <CardHeader>
           <CardTitle className="font-headline text-2xl">{currentQ.question}</CardTitle>
-          <CardDescription>Record your answer using your microphone or type it below.</CardDescription>
+          <CardDescription>You have 1 minute to answer. Record your answer using your microphone or type it below.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
           <div className="space-y-4">
@@ -164,7 +208,7 @@ export function InterviewSession() {
               placeholder="Your transcribed answer will appear here, or you can type directly..."
               value={currentAnswer}
               onChange={(e) => setCurrentAnswer(e.target.value)}
-              readOnly={isAnswered}
+              readOnly={isAnswered || isRecording}
               rows={6}
             />
           </div>
