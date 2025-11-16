@@ -100,7 +100,7 @@ export function InterviewSession() {
       stopRecording();
     };
 
-    recognition.onerror = (event) => {
+    recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
       if (event.error !== 'no-speech') {
         toast({
           variant: 'destructive',
@@ -111,7 +111,7 @@ export function InterviewSession() {
       stopRecording();
     };
 
-    recognition.onresult = (event) => {
+    recognition.onresult = (event: SpeechRecognitionEvent) => {
       let interim_transcript = '';
       let final_transcript = '';
       for (let i = event.resultIndex; i < event.results.length; ++i) {
