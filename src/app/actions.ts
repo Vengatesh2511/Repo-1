@@ -3,6 +3,7 @@
 import { generateInterviewQuestions } from '@/ai/flows/generate-interview-questions';
 import { capturePerformanceMetrics } from '@/ai/flows/capture-performance-metrics';
 import { provideInterviewFeedback } from '@/ai/flows/provide-interview-feedback';
+import { textToSpeech } from '@/ai/flows/text-to-speech';
 import { z } from 'zod';
 
 const getQuestionsSchema = z.object({
@@ -51,5 +52,23 @@ export async function getFeedbackAction(question: string, answer: string, role: 
   } catch (error) {
     console.error(error);
     return { error: 'Failed to get feedback. Please try again.' };
+  }
+}
+
+const readAloudSchema = z.object({
+  text: z.string().min(1, 'Text cannot be empty.'),
+});
+
+export async function readAloudAction(values: z.infer<typeof readAloudSchema>) {
+  const validatedFields = readAloudSchema.safeParse(values);
+  if (!validatedFields.success) {
+    return { error: 'Invalid input.' };
+  }
+  try {
+    const { audioDataUri } = await textToSpeech({ text: validatedFields.data.text });
+    return { audioDataUri };
+  } catch (error) {
+    console.error(error);
+    return { error: 'Failed to generate audio. Please try again.' };
   }
 }

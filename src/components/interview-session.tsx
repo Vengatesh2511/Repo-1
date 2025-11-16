@@ -7,9 +7,9 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Progress } from '@/components/ui/progress';
-import { getFeedbackAction } from '@/app/actions';
+import { getFeedbackAction, readAloudAction } from '@/app/actions';
 import { useToast } from '@/hooks/use-toast';
-import { Mic, MicOff, BrainCircuit, Loader2, BarChart, Clock, MessageSquare, ThumbsUp, ThumbsDown } from 'lucide-react';
+import { Mic, MicOff, BrainCircuit, Loader2, BarChart, Clock, MessageSquare, ThumbsUp, ThumbsDown, Volume2, Play } from 'lucide-react';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 
 // Define the type for the SpeechRecognition API
@@ -29,8 +29,13 @@ export function InterviewSession() {
   const recognitionRef = useRef<CustomSpeechRecognition | null>(null);
   const [timeLeft, setTimeLeft] = useState(60);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const [isFeedbackLoading, startFeedbackTransition] = useTransition();
+  const [isAudioLoading, startAudioTransition] = useTransition();
+  const [audioDataUri, setAudioDataUri] = useState<string | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+
 
   const currentQ = state.questions[state.currentQuestionIndex];
   const isAnswered = !!currentQ?.answer;
@@ -96,11 +101,13 @@ export function InterviewSession() {
     };
 
     recognition.onerror = (event) => {
-      toast({
-        variant: 'destructive',
-        title: 'Recognition Error',
-        description: `Error: ${event.error}. Please check microphone permissions.`,
-      });
+      if (event.error !== 'no-speech') {
+        toast({
+          variant: 'destructive',
+          title: 'Recognition Error',
+          description: `Error: ${event.error}. Please check microphone permissions.`,
+        });
+      }
       stopRecording();
     };
 
@@ -134,6 +141,12 @@ export function InterviewSession() {
       setCurrentAnswer('');
     }
     setTimeLeft(60);
+    setAudioDataUri(null);
+    setIsPlaying(false);
+    if(audioRef.current){
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
   }, [currentQ, isAnswered]);
 
   const handleToggleRecording = () => {
@@ -162,6 +175,33 @@ export function InterviewSession() {
       }
     });
   };
+
+  const handleReadAloud = () => {
+    if (audioDataUri && audioRef.current) {
+      if (isPlaying) {
+        audioRef.current.pause();
+        setIsPlaying(false);
+      } else {
+        audioRef.current.play();
+        setIsPlaying(true);
+      }
+      return;
+    }
+
+    startAudioTransition(async () => {
+      const result = await readAloudAction({ text: currentQ.question });
+      if (result.error) {
+        toast({ title: 'Error generating audio', description: result.error, variant: 'destructive' });
+      } else if (result.audioDataUri) {
+        setAudioDataUri(result.audioDataUri);
+        const audio = new Audio(result.audioDataUri);
+        audioRef.current = audio;
+        audio.play();
+        setIsPlaying(true);
+        audio.onended = () => setIsPlaying(false);
+      }
+    });
+  }
 
   if (state.status !== 'in_progress' || !currentQ) {
     return (
@@ -193,9 +233,15 @@ export function InterviewSession() {
       </div>
 
       <Card className="shadow-lg">
-        <CardHeader>
-          <CardTitle className="font-headline text-2xl">{currentQ.question}</CardTitle>
-          <CardDescription>You have 1 minute to answer. Record your answer using your microphone or type it below.</CardDescription>
+        <CardHeader className="flex flex-row items-start justify-between">
+          <div>
+            <CardTitle className="font-headline text-2xl">{currentQ.question}</CardTitle>
+            <CardDescription>You have 1 minute to answer. Record your answer using your microphone or type it below.</CardDescription>
+          </div>
+          <Button onClick={handleReadAloud} variant="ghost" size="icon" disabled={isAudioLoading || isRecording}>
+            {isAudioLoading ? <Loader2 className="animate-spin" /> : isPlaying ? <Play className="fill-primary"/> :<Volume2 />}
+            <span className="sr-only">Read question aloud</span>
+          </Button>
         </CardHeader>
         <CardContent className="space-y-6">
           <div className="space-y-4">
@@ -208,7 +254,7 @@ export function InterviewSession() {
               placeholder="Your transcribed answer will appear here, or you can type directly..."
               value={currentAnswer}
               onChange={(e) => setCurrentAnswer(e.target.value)}
-              readOnly={isAnswered || isRecording}
+              readOnly={isRecording}
               rows={6}
             />
           </div>
